@@ -21,7 +21,7 @@
   .current-hero { background: linear-gradient(145deg, #f59e0b, #d97706); border-radius: 20px; padding: 22px 20px; color: #1c1917; margin-bottom: 20px; }
   .current-hero .badge { display: inline-block; background: rgba(0,0,0,0.18); font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 20px; margin-bottom: 10px; }
   .current-hero .name { font-size: 28px; font-weight: 800; }
-  .current-hero .iban-box { margin-top: 14px; background: rgba(0,0,0,0.12); border-radius: 12px; padding: 12px 14px; font-family: ui-monospace, monospace; font-size: 14px; word-break: break-all; }
+  .current-hero .iban-box { margin-top: 14px; background: rgba(0,0,0,0.12); border-radius: 12px; padding: 12px 14px; font-family: ui-monospace, monospace; font-size: 14px; word-break: break-all; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .section-title { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; margin: 8px 4px 10px; }
   .list { display: flex; flex-direction: column; gap: 8px; }
   .person { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; cursor: pointer; }
@@ -34,8 +34,10 @@
   .person.done .sira { background: var(--done); color: white; }
   .info { flex: 1; min-width: 0; }
   .info .name { font-weight: 600; font-size: 15.5px; }
-  .info .iban { font-family: ui-monospace, monospace; font-size: 11.5px; color: var(--muted); margin-top: 3px; word-break: break-all; }
+  .info .iban { font-family: ui-monospace, monospace; font-size: 11.5px; color: var(--muted); margin-top: 3px; word-break: break-all; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   .status-icon { width: 26px; height: 26px; border-radius: 50%; background: var(--done); color: white; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  .copy-btn { background: none; border: none; color: inherit; cursor: pointer; font-size: 16px; padding: 4px 6px; border-radius: 6px; flex-shrink: 0; line-height: 1; }
+  .copy-btn:active { opacity: 0.6; transform: scale(0.95); }
   .bottom-bar { position: fixed; bottom: 0; left: 0; right: 0; padding: 12px 16px 20px; background: linear-gradient(to top, var(--bg) 60%, transparent); display: flex; gap: 10px; }
   button { flex: 1; height: 52px; border: none; border-radius: 14px; font-size: 15.5px; font-weight: 700; cursor: pointer; }
   .btn-primary { background: var(--done); color: white; }
@@ -134,17 +136,40 @@ try {
       if (i === currentIndex) div.classList.add('current');
       else if (i === nextIndex) div.classList.add('next');
       if (completed.includes(i)) div.classList.add('done');
-      div.innerHTML = `<div class="sira">${i+1}</div><div class="info"><div class="name">${escapeHtml(p.name)}</div><div class="iban">${p.iban ? escapeHtml(p.iban) : 'IBAN girilmedi'}</div></div>${completed.includes(i) ? '<div class="status-icon">✓</div>' : ''}`;
+      const ibanHtml = p.iban 
+        ? `<span>${escapeHtml(p.iban)}</span><button class="copy-btn" onclick="copyIban(event, '${escapeHtml(p.iban).replace(/'/g, "\\'")}')">📋</button>` 
+        : 'IBAN girilmedi';
+      div.innerHTML = `<div class="sira">${i+1}</div><div class="info"><div class="name">${escapeHtml(p.name)}</div><div class="iban">${ibanHtml}</div></div>${completed.includes(i) ? '<div class="status-icon">✓</div>' : ''}`;
       div.onclick = () => openPersonEdit(i);
       list.appendChild(div);
     });
     const current = people[currentIndex] || {};
     document.getElementById('currentName').textContent = current.name || '—';
-    document.getElementById('currentIban').textContent = current.iban || 'IBAN henüz girilmedi';
+    const currentIbanEl = document.getElementById('currentIban');
+    if (current.iban) {
+      currentIbanEl.innerHTML = `<span>${escapeHtml(current.iban)}</span><button class="copy-btn" onclick="copyIban(event, '${escapeHtml(current.iban).replace(/'/g, "\\'")}')">📋</button>`;
+    } else {
+      currentIbanEl.textContent = 'IBAN henüz girilmedi';
+    }
     document.getElementById('statusText').textContent = `Sıra ${currentIndex+1} / ${people.length}`;
     document.getElementById('doneCount').textContent = `${doneCount} tamamlandı`;
     document.getElementById('progressFill').style.width = percent + '%';
   }
+  window.copyIban = function(e, iban) {
+    e.stopPropagation();
+    navigator.clipboard.writeText(iban).then(() => {
+      showToast('IBAN kopyalandı');
+    }).catch(() => {
+      // Fallback for older browsers
+      const ta = document.createElement('textarea');
+      ta.value = iban;
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast('IBAN kopyalandı'); } catch(err) { showToast('Kopyalanamadı'); }
+      document.body.removeChild(ta);
+    });
+  };
   window.confirmPaid = function() {
     if (!confirm('Ödeme yapıldı olarak işaretlensin ve sıra bir sonrakine geçsin mi?')) return;
     const newCompleted = [...new Set([...completed, currentIndex])];
@@ -168,7 +193,7 @@ try {
     ref.update(updates).then(() => { closePersonEdit(); showToast('Kaydedildi'); }).catch(err => showError('Kaydetme hatası: ' + err.message));
   };
   window.showToast = function(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2000); };
-  function escapeHtml(str) { if (!str) return ''; return String(str).replace(/[&<>"']/g, m => ({'&':'&','<':'<','>':'>','"':'"',"'":'&#39;'}[m])); }
+  function escapeHtml(str) { if (!str) return ''; return String(str).replace(/[&<>\"']/g, m => ({'&':'&','<':'<','>':'>','\"':'"',"'":'&#39;'}[m])); }
 } catch (err) { showError('Başlatma hatası: ' + err.message); }
 </script>
 </body>
