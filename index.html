@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Gün Sırası</title>
+<style>
+  :root {
+    --bg: #0b1220; --surface: #151e2e; --surface-2: #1c273a; --border: #2a3548;
+    --text: #e8eef7; --muted: #8b9bb4; --current: #f59e0b; --current-bg: #2a1f0a;
+    --next: #3b82f6; --next-bg: #0f2340; --done: #10b981; --done-bg: #0a2a22;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding: 0 0 90px; }
+  .topbar { position: sticky; top: 0; background: rgba(11,18,32,0.92); backdrop-filter: blur(12px); padding: 16px 20px 12px; border-bottom: 1px solid var(--border); z-index: 10; }
+  .topbar h1 { font-size: 22px; font-weight: 700; }
+  .topbar .meta { display: flex; justify-content: space-between; margin-top: 6px; font-size: 13px; color: var(--muted); }
+  .progress-bar { height: 4px; background: #1e293b; border-radius: 2px; margin-top: 10px; overflow: hidden; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, var(--done), #34d399); transition: width 0.3s; }
+  .container { padding: 16px; }
+  .current-hero { background: linear-gradient(145deg, #f59e0b, #d97706); border-radius: 20px; padding: 22px 20px; color: #1c1917; margin-bottom: 20px; }
+  .current-hero .badge { display: inline-block; background: rgba(0,0,0,0.18); font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 20px; margin-bottom: 10px; }
+  .current-hero .name { font-size: 28px; font-weight: 800; }
+  .current-hero .iban-box { margin-top: 14px; background: rgba(0,0,0,0.12); border-radius: 12px; padding: 12px 14px; font-family: ui-monospace, monospace; font-size: 14px; word-break: break-all; }
+  .section-title { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; margin: 8px 4px 10px; }
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .person { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; cursor: pointer; }
+  .person.current { background: var(--current-bg); border-color: var(--current); }
+  .person.next { background: var(--next-bg); border-color: var(--next); }
+  .person.done { background: var(--done-bg); border-color: #065f46; opacity: 0.75; }
+  .sira { width: 38px; height: 38px; border-radius: 10px; background: var(--surface-2); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; flex-shrink: 0; }
+  .person.current .sira { background: var(--current); color: #1c1917; }
+  .person.next .sira { background: var(--next); color: white; }
+  .person.done .sira { background: var(--done); color: white; }
+  .info { flex: 1; min-width: 0; }
+  .info .name { font-weight: 600; font-size: 15.5px; }
+  .info .iban { font-family: ui-monospace, monospace; font-size: 11.5px; color: var(--muted); margin-top: 3px; word-break: break-all; }
+  .status-icon { width: 26px; height: 26px; border-radius: 50%; background: var(--done); color: white; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  .bottom-bar { position: fixed; bottom: 0; left: 0; right: 0; padding: 12px 16px 20px; background: linear-gradient(to top, var(--bg) 60%, transparent); display: flex; gap: 10px; }
+  button { flex: 1; height: 52px; border: none; border-radius: 14px; font-size: 15.5px; font-weight: 700; cursor: pointer; }
+  .btn-primary { background: var(--done); color: white; }
+  .btn-secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+  .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 100; align-items: flex-end; justify-content: center; }
+  .modal.show { display: flex; }
+  .modal-sheet { background: var(--surface); width: 100%; max-width: 480px; border-radius: 20px 20px 0 0; padding: 20px 16px 30px; }
+  .edit-item { margin-bottom: 14px; }
+  .edit-item label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .edit-item input { width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: #0f172a; color: var(--text); font-size: 15px; }
+  .modal-actions { display: flex; gap: 10px; margin-top: 8px; }
+  .toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: #1e293b; border: 1px solid var(--border); color: white; padding: 12px 18px; border-radius: 12px; font-weight: 600; display: none; z-index: 200; }
+  .toast.show { display: block; }
+  .error-box { background: #7f1d1d; color: white; padding: 16px; border-radius: 12px; margin: 16px; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <h1>Gün Sırası</h1>
+  <div class="meta"><span id="statusText">Bağlanıyor...</span><span id="doneCount"></span></div>
+  <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+</div>
+<div class="container">
+  <div id="errorBox" class="error-box" style="display:none;"></div>
+  <div class="current-hero">
+    <div class="badge">ŞU ANKİ SIRA</div>
+    <div class="name" id="currentName">—</div>
+    <div class="iban-box" id="currentIban">IBAN girilmedi</div>
+  </div>
+  <div class="section-title">Tüm Liste</div>
+  <div class="list" id="list"></div>
+</div>
+<div class="bottom-bar">
+  <button class="btn-secondary" onclick="showToast('Bir kişiye dokun, IBAN düzenle')">Yardım</button>
+  <button class="btn-primary" onclick="confirmPaid()">Ödeme Yapıldı</button>
+</div>
+<div class="modal" id="personModal">
+  <div class="modal-sheet">
+    <h2 id="personModalTitle">Kişi Düzenle</h2>
+    <div class="edit-item"><label>İsim Soyisim</label><input type="text" id="personNameInput"></div>
+    <div class="edit-item"><label>IBAN</label><input type="text" id="personIbanInput" placeholder="TR..."></div>
+    <div class="modal-actions">
+      <button class="btn-secondary" onclick="closePersonEdit()">İptal</button>
+      <button class="btn-primary" onclick="savePersonEdit()">Kaydet</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<script>
+window.addEventListener('error', function(e) {
+  console.error(e);
+  showError('Script hatası: ' + (e.message || 'Bilinmeyen hata. İnternet bağlantını kontrol et.'));
+});
+function showError(msg) {
+  const box = document.getElementById('errorBox');
+  if (box) { box.style.display = 'block'; box.textContent = msg; }
+  document.getElementById('statusText').textContent = 'Hata';
+}
+try {
+  if (typeof firebase === 'undefined') throw new Error('Firebase yüklenemedi.');
+  const firebaseConfig = {
+    apiKey: "AIzaSyBWkE9MN4a3S7KZ0kIhqbm1RqdWLW4y0ng",
+    authDomain: "gun-sirasi.firebaseapp.com",
+    databaseURL: "https://gun-sirasi-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId: "gun-sirasi",
+    storageBucket: "gun-sirasi.firebasestorage.app",
+    messagingSenderId: "371258471480",
+    appId: "1:371258471480:web:2b6965148b8baabc84e2cd",
+    measurementId: "G-965ZMBBVXV"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+  const ref = db.ref('gunSirasi');
+  const DEFAULT_PEOPLE = [
+    { name: "Cihan Avcı", iban: "" }, { name: "Ferhat Avcı", iban: "" }, { name: "Yılmaz Avcı", iban: "" },
+    { name: "Muhittin Özçelik", iban: "" }, { name: "Ercan Altun", iban: "" }, { name: "Abdurrahman Özkan", iban: "" },
+    { name: "Murat Dağıdır", iban: "" }, { name: "Aydın Avcı", iban: "" }, { name: "Muhammet Sofuoğlu", iban: "" },
+    { name: "Hasan Ali Gerz", iban: "" }, { name: "Caner Avcı", iban: "" }, { name: "Semih Sofuoğlu", iban: "" }
+  ];
+  let people = [...DEFAULT_PEOPLE];
+  let currentIndex = 0;
+  let completed = [];
+  let editingIndex = -1;
+  ref.once('value').then(snap => { if (!snap.exists()) return ref.set({ people: DEFAULT_PEOPLE, currentIndex: 0, completed: [] }); }).catch(err => showError('Bağlantı hatası: ' + err.message));
+  ref.on('value', snap => { const data = snap.val(); if (!data) return; people = data.people || DEFAULT_PEOPLE; currentIndex = data.currentIndex || 0; completed = data.completed || []; render(); }, err => showError('Dinleme hatası: ' + err.message));
+  function render() {
+    const list = document.getElementById('list'); list.innerHTML = '';
+    const nextIndex = (currentIndex + 1) % people.length;
+    const doneCount = completed.length;
+    const percent = Math.round((doneCount / people.length) * 100);
+    people.forEach((p, i) => {
+      const div = document.createElement('div');
+      div.className = 'person';
+      if (i === currentIndex) div.classList.add('current');
+      else if (i === nextIndex) div.classList.add('next');
+      if (completed.includes(i)) div.classList.add('done');
+      div.innerHTML = `<div class="sira">${i+1}</div><div class="info"><div class="name">${escapeHtml(p.name)}</div><div class="iban">${p.iban ? escapeHtml(p.iban) : 'IBAN girilmedi'}</div></div>${completed.includes(i) ? '<div class="status-icon">✓</div>' : ''}`;
+      div.onclick = () => openPersonEdit(i);
+      list.appendChild(div);
+    });
+    const current = people[currentIndex] || {};
+    document.getElementById('currentName').textContent = current.name || '—';
+    document.getElementById('currentIban').textContent = current.iban || 'IBAN henüz girilmedi';
+    document.getElementById('statusText').textContent = `Sıra ${currentIndex+1} / ${people.length}`;
+    document.getElementById('doneCount').textContent = `${doneCount} tamamlandı`;
+    document.getElementById('progressFill').style.width = percent + '%';
+  }
+  window.confirmPaid = function() {
+    if (!confirm('Ödeme yapıldı olarak işaretlensin ve sıra bir sonrakine geçsin mi?')) return;
+    const newCompleted = [...new Set([...completed, currentIndex])];
+    let next = (currentIndex + 1) % people.length; let safety = 0;
+    while (newCompleted.includes(next) && safety < people.length) { next = (next + 1) % people.length; safety++; }
+    ref.update({ completed: newCompleted, currentIndex: next }).then(() => showToast('Sıra güncellendi')).catch(err => showError('Güncelleme hatası: ' + err.message));
+  };
+  window.openPersonEdit = function(index) {
+    editingIndex = index; const p = people[index];
+    document.getElementById('personModalTitle').textContent = (index+1) + '. ' + p.name;
+    document.getElementById('personNameInput').value = p.name;
+    document.getElementById('personIbanInput').value = p.iban || '';
+    document.getElementById('personModal').classList.add('show');
+  };
+  window.closePersonEdit = function() { document.getElementById('personModal').classList.remove('show'); editingIndex = -1; };
+  window.savePersonEdit = function() {
+    if (editingIndex < 0) return;
+    const name = document.getElementById('personNameInput').value.trim();
+    const iban = document.getElementById('personIbanInput').value.trim();
+    const updates = {}; updates['people/'+editingIndex+'/name'] = name; updates['people/'+editingIndex+'/iban'] = iban;
+    ref.update(updates).then(() => { closePersonEdit(); showToast('Kaydedildi'); }).catch(err => showError('Kaydetme hatası: ' + err.message));
+  };
+  window.showToast = function(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2000); };
+  function escapeHtml(str) { if (!str) return ''; return String(str).replace(/[&<>"']/g, m => ({'&':'&','<':'<','>':'>','"':'"',"'":'&#39;'}[m])); }
+} catch (err) { showError('Başlatma hatası: ' + err.message); }
+</script>
+</body>
+</html>
