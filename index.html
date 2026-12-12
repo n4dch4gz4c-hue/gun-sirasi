@@ -24,7 +24,7 @@
   .current-hero .iban-box { margin-top: 14px; background: rgba(0,0,0,0.12); border-radius: 12px; padding: 12px 14px; font-family: ui-monospace, monospace; font-size: 14px; word-break: break-all; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .section-title { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; margin: 8px 4px 10px; }
   .list { display: flex; flex-direction: column; gap: 8px; }
-  .person { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; cursor: pointer; }
+  .person { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; }
   .person.current { background: var(--current-bg); border-color: var(--current); }
   .person.next { background: var(--next-bg); border-color: var(--next); }
   .person.done { background: var(--done-bg); border-color: #065f46; opacity: 0.75; }
@@ -71,17 +71,16 @@
   <div class="list" id="list"></div>
 </div>
 <div class="bottom-bar">
-  <button class="btn-secondary" onclick="showToast('Bir kişiye dokun, IBAN düzenle')">Yardım</button>
+  <button class="btn-secondary" id="loginBtn" onclick="showLogin()">Giriş Yap</button>
   <button class="btn-primary" onclick="confirmPaid()">Ödeme Yapıldı</button>
 </div>
-<div class="modal" id="personModal">
+<div class="modal" id="loginModal">
   <div class="modal-sheet">
-    <h2 id="personModalTitle">Kişi Düzenle</h2>
-    <div class="edit-item"><label>İsim Soyisim</label><input type="text" id="personNameInput"></div>
-    <div class="edit-item"><label>IBAN</label><input type="text" id="personIbanInput" placeholder="TR..."></div>
+    <h2>Yönetici Girişi</h2>
+    <div class="edit-item"><label>Şifre</label><input type="password" id="passwordInput" placeholder="Şifre gir"></div>
     <div class="modal-actions">
-      <button class="btn-secondary" onclick="closePersonEdit()">İptal</button>
-      <button class="btn-primary" onclick="savePersonEdit()">Kaydet</button>
+      <button class="btn-secondary" onclick="closeLogin()">İptal</button>
+      <button class="btn-primary" onclick="doLogin()">Giriş</button>
     </div>
   </div>
 </div>
@@ -119,10 +118,22 @@ try {
     { name: "Murat Dağıdır", iban: "" }, { name: "Aydın Avcı", iban: "" }, { name: "Muhammet Sofuoğlu", iban: "" },
     { name: "Hasan Ali Gerz", iban: "" }, { name: "Caner Avcı", iban: "" }, { name: "Semih Sofuoğlu", iban: "" }
   ];
+  const ADMIN_PASSWORD = "semih2026";
   let people = [...DEFAULT_PEOPLE];
   let currentIndex = 0;
   let completed = [];
-  let editingIndex = -1;
+  let isLoggedIn = sessionStorage.getItem('gunSirasiAdmin') === 'true';
+  function updateLoginButton() {
+    const btn = document.getElementById('loginBtn');
+    if (isLoggedIn) {
+      btn.textContent = 'Çıkış Yap';
+      btn.onclick = logout;
+    } else {
+      btn.textContent = 'Giriş Yap';
+      btn.onclick = showLogin;
+    }
+  }
+  updateLoginButton();
   ref.once('value').then(snap => { if (!snap.exists()) return ref.set({ people: DEFAULT_PEOPLE, currentIndex: 0, completed: [] }); }).catch(err => showError('Bağlantı hatası: ' + err.message));
   ref.on('value', snap => { const data = snap.val(); if (!data) return; people = data.people || DEFAULT_PEOPLE; currentIndex = data.currentIndex || 0; completed = data.completed || []; render(); }, err => showError('Dinleme hatası: ' + err.message));
   function render() {
@@ -140,7 +151,6 @@ try {
         ? `<span>${escapeHtml(p.iban)}</span><button class="copy-btn" onclick="copyIban(event, '${escapeHtml(p.iban).replace(/'/g, "\\'")}')">📋</button>` 
         : 'IBAN girilmedi';
       div.innerHTML = `<div class="sira">${i+1}</div><div class="info"><div class="name">${escapeHtml(p.name)}</div><div class="iban">${ibanHtml}</div></div>${completed.includes(i) ? '<div class="status-icon">✓</div>' : ''}`;
-      div.onclick = () => openPersonEdit(i);
       list.appendChild(div);
     });
     const current = people[currentIndex] || {};
@@ -160,7 +170,6 @@ try {
     navigator.clipboard.writeText(iban).then(() => {
       showToast('IBAN kopyalandı');
     }).catch(() => {
-      // Fallback for older browsers
       const ta = document.createElement('textarea');
       ta.value = iban;
       ta.style.position = 'fixed'; ta.style.opacity = '0';
@@ -170,27 +179,43 @@ try {
       document.body.removeChild(ta);
     });
   };
+  window.showLogin = function() {
+    document.getElementById('passwordInput').value = '';
+    document.getElementById('loginModal').classList.add('show');
+    setTimeout(() => document.getElementById('passwordInput').focus(), 100);
+  };
+  window.closeLogin = function() {
+    document.getElementById('loginModal').classList.remove('show');
+  };
+  window.doLogin = function() {
+    const pw = document.getElementById('passwordInput').value;
+    if (pw === ADMIN_PASSWORD) {
+      isLoggedIn = true;
+      sessionStorage.setItem('gunSirasiAdmin', 'true');
+      updateLoginButton();
+      closeLogin();
+      showToast('Giriş başarılı');
+    } else {
+      showToast('Yanlış şifre');
+    }
+  };
+  window.logout = function() {
+    isLoggedIn = false;
+    sessionStorage.removeItem('gunSirasiAdmin');
+    updateLoginButton();
+    showToast('Çıkış yapıldı');
+  };
   window.confirmPaid = function() {
+    if (!isLoggedIn) {
+      showToast('Önce giriş yapmalısın');
+      showLogin();
+      return;
+    }
     if (!confirm('Ödeme yapıldı olarak işaretlensin ve sıra bir sonrakine geçsin mi?')) return;
     const newCompleted = [...new Set([...completed, currentIndex])];
     let next = (currentIndex + 1) % people.length; let safety = 0;
     while (newCompleted.includes(next) && safety < people.length) { next = (next + 1) % people.length; safety++; }
     ref.update({ completed: newCompleted, currentIndex: next }).then(() => showToast('Sıra güncellendi')).catch(err => showError('Güncelleme hatası: ' + err.message));
-  };
-  window.openPersonEdit = function(index) {
-    editingIndex = index; const p = people[index];
-    document.getElementById('personModalTitle').textContent = (index+1) + '. ' + p.name;
-    document.getElementById('personNameInput').value = p.name;
-    document.getElementById('personIbanInput').value = p.iban || '';
-    document.getElementById('personModal').classList.add('show');
-  };
-  window.closePersonEdit = function() { document.getElementById('personModal').classList.remove('show'); editingIndex = -1; };
-  window.savePersonEdit = function() {
-    if (editingIndex < 0) return;
-    const name = document.getElementById('personNameInput').value.trim();
-    const iban = document.getElementById('personIbanInput').value.trim();
-    const updates = {}; updates['people/'+editingIndex+'/name'] = name; updates['people/'+editingIndex+'/iban'] = iban;
-    ref.update(updates).then(() => { closePersonEdit(); showToast('Kaydedildi'); }).catch(err => showError('Kaydetme hatası: ' + err.message));
   };
   window.showToast = function(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2000); };
   function escapeHtml(str) { if (!str) return ''; return String(str).replace(/[&<>\"']/g, m => ({'&':'&','<':'<','>':'>','\"':'"',"'":'&#39;'}[m])); }
