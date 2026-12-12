@@ -71,16 +71,16 @@
   <div class="list" id="list"></div>
 </div>
 <div class="bottom-bar">
-  <button class="btn-secondary" id="loginBtn" onclick="showLogin()">Giriş Yap</button>
-  <button class="btn-primary" onclick="confirmPaid()">Ödeme Yapıldı</button>
+  <button class="btn-secondary" id="loginBtn">Giriş Yap</button>
+  <button class="btn-primary" id="paidBtn">Ödeme Yapıldı</button>
 </div>
 <div class="modal" id="loginModal">
   <div class="modal-sheet">
     <h2>Yönetici Girişi</h2>
     <div class="edit-item"><label>Şifre</label><input type="password" id="passwordInput" placeholder="Şifre gir"></div>
     <div class="modal-actions">
-      <button class="btn-secondary" onclick="closeLogin()">İptal</button>
-      <button class="btn-primary" onclick="doLogin()">Giriş</button>
+      <button class="btn-secondary" id="cancelLogin">İptal</button>
+      <button class="btn-primary" id="doLoginBtn">Giriş</button>
     </div>
   </div>
 </div>
@@ -123,6 +123,33 @@ try {
   let currentIndex = 0;
   let completed = [];
   let isLoggedIn = sessionStorage.getItem('gunSirasiAdmin') === 'true';
+
+  function showLogin() {
+    document.getElementById('passwordInput').value = '';
+    document.getElementById('loginModal').classList.add('show');
+    setTimeout(() => document.getElementById('passwordInput').focus(), 100);
+  }
+  function closeLogin() {
+    document.getElementById('loginModal').classList.remove('show');
+  }
+  function doLogin() {
+    const pw = document.getElementById('passwordInput').value;
+    if (pw === ADMIN_PASSWORD) {
+      isLoggedIn = true;
+      sessionStorage.setItem('gunSirasiAdmin', 'true');
+      updateLoginButton();
+      closeLogin();
+      showToast('Giriş başarılı');
+    } else {
+      showToast('Yanlış şifre');
+    }
+  }
+  function logout() {
+    isLoggedIn = false;
+    sessionStorage.removeItem('gunSirasiAdmin');
+    updateLoginButton();
+    showToast('Çıkış yapıldı');
+  }
   function updateLoginButton() {
     const btn = document.getElementById('loginBtn');
     if (isLoggedIn) {
@@ -133,39 +160,13 @@ try {
       btn.onclick = showLogin;
     }
   }
-  updateLoginButton();
-  ref.once('value').then(snap => { if (!snap.exists()) return ref.set({ people: DEFAULT_PEOPLE, currentIndex: 0, completed: [] }); }).catch(err => showError('Bağlantı hatası: ' + err.message));
-  ref.on('value', snap => { const data = snap.val(); if (!data) return; people = data.people || DEFAULT_PEOPLE; currentIndex = data.currentIndex || 0; completed = data.completed || []; render(); }, err => showError('Dinleme hatası: ' + err.message));
-  function render() {
-    const list = document.getElementById('list'); list.innerHTML = '';
-    const nextIndex = (currentIndex + 1) % people.length;
-    const doneCount = completed.length;
-    const percent = Math.round((doneCount / people.length) * 100);
-    people.forEach((p, i) => {
-      const div = document.createElement('div');
-      div.className = 'person';
-      if (i === currentIndex) div.classList.add('current');
-      else if (i === nextIndex) div.classList.add('next');
-      if (completed.includes(i)) div.classList.add('done');
-      const ibanHtml = p.iban 
-        ? `<span>${escapeHtml(p.iban)}</span><button class="copy-btn" onclick="copyIban(event, '${escapeHtml(p.iban).replace(/'/g, "\\'")}')">📋</button>` 
-        : 'IBAN girilmedi';
-      div.innerHTML = `<div class="sira">${i+1}</div><div class="info"><div class="name">${escapeHtml(p.name)}</div><div class="iban">${ibanHtml}</div></div>${completed.includes(i) ? '<div class="status-icon">✓</div>' : ''}`;
-      list.appendChild(div);
-    });
-    const current = people[currentIndex] || {};
-    document.getElementById('currentName').textContent = current.name || '—';
-    const currentIbanEl = document.getElementById('currentIban');
-    if (current.iban) {
-      currentIbanEl.innerHTML = `<span>${escapeHtml(current.iban)}</span><button class="copy-btn" onclick="copyIban(event, '${escapeHtml(current.iban).replace(/'/g, "\\'")}')">📋</button>`;
-    } else {
-      currentIbanEl.textContent = 'IBAN henüz girilmedi';
-    }
-    document.getElementById('statusText').textContent = `Sıra ${currentIndex+1} / ${people.length}`;
-    document.getElementById('doneCount').textContent = `${doneCount} tamamlandı`;
-    document.getElementById('progressFill').style.width = percent + '%';
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2000);
   }
-  window.copyIban = function(e, iban) {
+  function copyIban(e, iban) {
     e.stopPropagation();
     navigator.clipboard.writeText(iban).then(() => {
       showToast('IBAN kopyalandı');
@@ -178,34 +179,8 @@ try {
       try { document.execCommand('copy'); showToast('IBAN kopyalandı'); } catch(err) { showToast('Kopyalanamadı'); }
       document.body.removeChild(ta);
     });
-  };
-  window.showLogin = function() {
-    document.getElementById('passwordInput').value = '';
-    document.getElementById('loginModal').classList.add('show');
-    setTimeout(() => document.getElementById('passwordInput').focus(), 100);
-  };
-  window.closeLogin = function() {
-    document.getElementById('loginModal').classList.remove('show');
-  };
-  window.doLogin = function() {
-    const pw = document.getElementById('passwordInput').value;
-    if (pw === ADMIN_PASSWORD) {
-      isLoggedIn = true;
-      sessionStorage.setItem('gunSirasiAdmin', 'true');
-      updateLoginButton();
-      closeLogin();
-      showToast('Giriş başarılı');
-    } else {
-      showToast('Yanlış şifre');
-    }
-  };
-  window.logout = function() {
-    isLoggedIn = false;
-    sessionStorage.removeItem('gunSirasiAdmin');
-    updateLoginButton();
-    showToast('Çıkış yapıldı');
-  };
-  window.confirmPaid = function() {
+  }
+  function confirmPaid() {
     if (!isLoggedIn) {
       showToast('Önce giriş yapmalısın');
       showLogin();
@@ -216,9 +191,53 @@ try {
     let next = (currentIndex + 1) % people.length; let safety = 0;
     while (newCompleted.includes(next) && safety < people.length) { next = (next + 1) % people.length; safety++; }
     ref.update({ completed: newCompleted, currentIndex: next }).then(() => showToast('Sıra güncellendi')).catch(err => showError('Güncelleme hatası: ' + err.message));
-  };
-  window.showToast = function(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2000); };
+  }
   function escapeHtml(str) { if (!str) return ''; return String(str).replace(/[&<>\"']/g, m => ({'&':'&','<':'<','>':'>','\"':'"',"'":'&#39;'}[m])); }
+  function render() {
+    const list = document.getElementById('list'); list.innerHTML = '';
+    const nextIndex = (currentIndex + 1) % people.length;
+    const doneCount = completed.length;
+    const percent = Math.round((doneCount / people.length) * 100);
+    people.forEach((p, i) => {
+      const div = document.createElement('div');
+      div.className = 'person';
+      if (i === currentIndex) div.classList.add('current');
+      else if (i === nextIndex) div.classList.add('next');
+      if (completed.includes(i)) div.classList.add('done');
+      const ibanHtml = p.iban 
+        ? `<span>${escapeHtml(p.iban)}</span><button class="copy-btn" data-iban="${escapeHtml(p.iban)}">📋</button>` 
+        : 'IBAN girilmedi';
+      div.innerHTML = `<div class="sira">${i+1}</div><div class="info"><div class="name">${escapeHtml(p.name)}</div><div class="iban">${ibanHtml}</div></div>${completed.includes(i) ? '<div class="status-icon">✓</div>' : ''}`;
+      const copyBtn = div.querySelector('.copy-btn');
+      if (copyBtn) copyBtn.onclick = (e) => copyIban(e, copyBtn.dataset.iban);
+      list.appendChild(div);
+    });
+    const current = people[currentIndex] || {};
+    document.getElementById('currentName').textContent = current.name || '—';
+    const currentIbanEl = document.getElementById('currentIban');
+    if (current.iban) {
+      currentIbanEl.innerHTML = `<span>${escapeHtml(current.iban)}</span><button class="copy-btn" data-iban="${escapeHtml(current.iban)}">📋</button>`;
+      const btn = currentIbanEl.querySelector('.copy-btn');
+      if (btn) btn.onclick = (e) => copyIban(e, btn.dataset.iban);
+    } else {
+      currentIbanEl.textContent = 'IBAN henüz girilmedi';
+    }
+    document.getElementById('statusText').textContent = `Sıra ${currentIndex+1} / ${people.length}`;
+    document.getElementById('doneCount').textContent = `${doneCount} tamamlandı`;
+    document.getElementById('progressFill').style.width = percent + '%';
+  }
+
+  // Event bindings
+  document.getElementById('loginBtn').onclick = showLogin;
+  document.getElementById('paidBtn').onclick = confirmPaid;
+  document.getElementById('cancelLogin').onclick = closeLogin;
+  document.getElementById('doLoginBtn').onclick = doLogin;
+  document.getElementById('passwordInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') doLogin(); });
+
+  updateLoginButton();
+
+  ref.once('value').then(snap => { if (!snap.exists()) return ref.set({ people: DEFAULT_PEOPLE, currentIndex: 0, completed: [] }); }).catch(err => showError('Bağlantı hatası: ' + err.message));
+  ref.on('value', snap => { const data = snap.val(); if (!data) return; people = data.people || DEFAULT_PEOPLE; currentIndex = data.currentIndex || 0; completed = data.completed || []; render(); }, err => showError('Dinleme hatası: ' + err.message));
 } catch (err) { showError('Başlatma hatası: ' + err.message); }
 </script>
 </body>
